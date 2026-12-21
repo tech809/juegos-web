@@ -176,6 +176,17 @@ export type WrappedData = {
   firstGame: string | null;
   lastGame: string | null;
   photo: { id: string; image: string; created_at: string; winner: string | null } | null;
+  /** Los 12 meses del año ('YYYY-MM'), con 0 en los que no se jugó. Vacío si no es "live". */
+  monthly: { month: string; games: number }[];
+  /** Quien más partidas jugó. */
+  mostActive: WrappedEntry | null;
+  /** Mejor % de victorias entre quienes llegan al mínimo de partidas. */
+  bestRate: (WrappedEntry & { minGames: number }) | null;
+  /** Los dos rivales que más veces se vieron las caras. */
+  rivalry: AdvancedFrequentRivalry | null;
+  favoriteWeekday: { weekday: number; games: number; share: number } | null;
+  /** Días distintos con al menos una partida. */
+  playDays: number;
 };
 
 export type PlayerProfile = {

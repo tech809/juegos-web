@@ -5,6 +5,7 @@ import type { GameId } from "@/lib/games";
 import {
   aggregatePartners,
   aggregatePlayers,
+  aggregateRivals,
   gamesByMonth,
   loadCountedGames,
   loadPlayers,
@@ -15,6 +16,9 @@ export const dynamic = "force-dynamic";
 
 const MIN_PAIR_GAMES = 2;
 const SOLID_PAIR_GAMES = 4;
+const MIN_RATE_GAMES = 7; // mismo mínimo que el ranking de la Sala de la Fama
+const MIN_RIVAL_DUELS = 3;
+const MIN_WEEKDAY_GAMES = 5;
 
 async function availableYears(game: GameId): Promise<number[]> {
   const [legacyRes, liveRes] = await Promise.all([
@@ -80,6 +84,12 @@ export async function GET(request: Request) {
     firstGame: null,
     lastGame: null,
     photo: null,
+    monthly: [],
+    mostActive: null,
+    bestRate: null,
+    rivalry: null,
+    favoriteWeekday: null,
+    playDays: 0,
   };
 
   const [players, games] = await Promise.all([
@@ -133,6 +143,34 @@ export async function GET(request: Request) {
 
     const months = gamesByMonth(games);
     const busiest = months.slice().sort((a, b) => b.games - a.games)[0] ?? null;
+    const monthly = Array.from({ length: 12 }, (_, i) => {
+      const month = `${yearStr}-${String(i + 1).padStart(2, "0")}`;
+      return { month, games: months.find((m) => m.month === month)?.games ?? 0 };
+    });
+
+    const mostActive =
+      entries.slice().sort((a, b) => b.games_played - a.games_played || b.wins - a.wins)[0] ?? null;
+    const rated = entries
+      .filter((e) => e.games_played >= MIN_RATE_GAMES)
+      .sort((a, b) => b.win_rate - a.win_rate || b.games_played - a.games_played)[0];
+    const bestRate = rated ? { ...rated, minGames: MIN_RATE_GAMES } : null;
+
+    const faced = aggregateRivals(game, games)
+      .filter((r) => r.together >= MIN_RIVAL_DUELS && players.has(r.aId) && players.has(r.bId))
+      .sort((x, y) => y.together - x.together)[0];
+    const rivalry = faced
+      ? { a: ref(faced.aId), b: ref(faced.bId), duels: faced.together, a_wins: faced.aWins, b_wins: faced.bWins }
+      : null;
+
+    // created_at es UTC, igual que en las estadísticas avanzadas
+    let favoriteWeekday: WrappedData["favoriteWeekday"] = null;
+    if (games.length >= MIN_WEEKDAY_GAMES) {
+      const counts = new Array(7).fill(0) as number[];
+      for (const g of games) counts[new Date(`${g.createdAt.replace(" ", "T")}Z`).getUTCDay()] += 1;
+      const day = counts.indexOf(Math.max(...counts));
+      favoriteWeekday = { weekday: day, games: counts[day], share: counts[day] / games.length };
+    }
+    const playDays = new Set(games.map((g) => g.createdAt.slice(0, 10))).size;
 
     // una sola foto: `image` es base64 y pesa mucho, nunca se piden varias
     const photoRes = await db.execute({
@@ -189,6 +227,12 @@ export async function GET(request: Request) {
       firstGame: games[0].createdAt,
       lastGame: games[games.length - 1].createdAt,
       photo,
+      monthly,
+      mostActive,
+      bestRate,
+      rivalry,
+      favoriteWeekday,
+      playDays,
     };
     return NextResponse.json(payload);
   }

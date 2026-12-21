@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import type { WrappedData } from "@/lib/types";
@@ -19,9 +19,51 @@ import {
   FlameIcon,
   LaurelIcon,
   ShareIcon,
+  SwordsIcon,
+  TrophyIcon,
 } from "./icons";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+function MonthlyChart({ monthly, peak }: { monthly: { month: string; games: number }[]; peak: string | null }) {
+  const max = Math.max(1, ...monthly.map((m) => m.games));
+  return (
+    <div className="w-full max-w-sm" role="img" aria-label={`Partidas por mes: ${monthly.map((m) => `${monthLabel(m.month)} ${m.games}`).join(", ")}`}>
+      <div className="flex items-end gap-1 sm:gap-1.5 h-36">
+        {monthly.map((m, i) => (
+          <div key={m.month} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+            <span className={`text-[10px] font-display font-bold ${m.games ? "opacity-80" : "opacity-0"}`}>{m.games}</span>
+            <motion.div
+              initial={{ height: 0 }}
+              animate={{ height: `${m.games ? Math.max(6, (m.games / max) * 100) : 2}%` }}
+              transition={{ duration: 0.6, delay: 0.15 + i * 0.05, ease: "easeOut" }}
+              className={`w-full rounded-t-sm ${m.month === peak ? "bg-wine" : m.games ? "bg-gold" : "bg-border opacity-50"}`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-1 sm:gap-1.5 mt-1.5 border-t-2 border-border pt-1">
+        {monthly.map((m) => (
+          <span key={m.month} className={`flex-1 text-[9px] sm:text-[10px] uppercase ${m.month === peak ? "font-bold text-wine" : "opacity-50"}`}>
+            {new Date(Number(m.month.slice(0, 4)), Number(m.month.slice(5)) - 1, 1).toLocaleDateString("es-ES", { month: "narrow" })}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label, className = "" }: { value: number; label: string; className?: string }) {
+  return (
+    <div className="bg-parchment-deep border-2 border-border rounded-sm px-3 py-2.5">
+      <p className={`text-3xl font-display font-black leading-none ${className}`}>
+        <CountUp value={value} />
+      </p>
+      <p className="text-[11px] opacity-60 mt-1">{label}</p>
+    </div>
+  );
+}
 
 function monthLabel(ym: string) {
   const [y, m] = ym.split("-").map(Number);
@@ -74,6 +116,7 @@ export default function WrappedView({ game }: { game: GameId }) {
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [shared, setShared] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const label = game === "mus" ? "Mus" : "Catán";
 
@@ -156,18 +199,56 @@ export default function WrappedView({ game }: { game: GameId }) {
           ) : (
             <p className="text-sm opacity-70 italic">Una temporada más para la historia.</p>
           )}
+          {data.mode === "live" && (
+            <p className="text-xs opacity-65">
+              {data.totalPlayers} {data.totalPlayers === 1 ? "jugador" : "jugadores"} ·{" "}
+              {data.playDays} {data.playDays === 1 ? "día de juego" : "días de juego"}
+            </p>
+          )}
           {data.mode === "legacy" && (
             <p className="text-[11px] opacity-55 italic max-w-xs">
               Temporada importada: solo se conservan los totales de cada jugador.
             </p>
           )}
-          <p className="text-[11px] opacity-50 italic mt-1">Desliza para ver el resumen →</p>
+          <p className="text-[11px] opacity-50 italic mt-1">Toca o desliza para empezar →</p>
         </>
       ),
     });
 
     // con dos o tres partidas cualquier corona es circunstancial: se dice
     const scarce = data.mode === "live" && (data.totalGames ?? 0) < 3;
+
+    /* Partidas por mes */
+    if (data.monthly.some((m) => m.games > 0)) {
+      const active = data.monthly.filter((m) => m.games > 0).length;
+      list.push({
+        key: "monthly",
+        node: (
+          <>
+            <Kicker>El año, mes a mes</Kicker>
+            <CalendarIcon className="w-8 h-8 text-gold" />
+            <MonthlyChart monthly={data.monthly} peak={data.busiestMonth?.month ?? null} />
+            {data.busiestMonth && (
+              <p className="text-sm opacity-80">
+                <span className="capitalize font-display font-bold text-wine">
+                  {monthLabel(data.busiestMonth.month).split(" ")[0]}
+                </span>{" "}
+                fue el mes más movido, con <strong>{data.busiestMonth.games}</strong> partidas.
+              </p>
+            )}
+            <p className="text-xs opacity-60 italic">
+              Se jugó en {active} de 12 meses
+              {data.favoriteWeekday && (
+                <>
+                  {" "}· el {WEEKDAYS[data.favoriteWeekday.weekday]} es el día sagrado (
+                  {Math.round(data.favoriteWeekday.share * 100)}%)
+                </>
+              )}
+            </p>
+          </>
+        ),
+      });
+    }
 
     /* Campeón */
     if (data.champion) {
@@ -242,6 +323,50 @@ export default function WrappedView({ game }: { game: GameId }) {
       });
     }
 
+    /* Mejor porcentaje */
+    if (data.bestRate && data.bestRate.player.id !== data.champion?.player.id) {
+      const r = data.bestRate;
+      list.push({
+        key: "rate",
+        node: (
+          <>
+            <Kicker>El más certero</Kicker>
+            <RadialStat percent={Math.round(r.win_rate * 100)} color={r.player.color} size={120} strokeWidth={7}>
+              <span className="font-display text-3xl font-black">
+                <CountUp value={Math.round(r.win_rate * 100)} />%
+              </span>
+            </RadialStat>
+            <h2 className="font-display text-3xl font-black">{r.player.name}</h2>
+            <p className="text-sm opacity-75 max-w-xs">
+              ganó {r.wins} de sus {r.games_played} partidas: nadie con {r.minGames} o más afinó tanto.
+            </p>
+          </>
+        ),
+      });
+    }
+
+    /* Quien más jugó */
+    if (data.mostActive && data.totalGames) {
+      const a = data.mostActive;
+      const share = Math.round((a.games_played / data.totalGames) * 100);
+      list.push({
+        key: "active",
+        node: (
+          <>
+            <Kicker>El incansable</Kicker>
+            <Avatar name={a.player.name} color={a.player.color} size={84} />
+            <h2 className="font-display text-3xl font-black">{a.player.name}</h2>
+            <p className="font-display text-5xl font-black text-gold leading-none">
+              <CountUp value={a.games_played} />
+            </p>
+            <p className="text-sm opacity-75 max-w-xs">
+              partidas jugadas: estuvo en el {share}% de las batallas del año.
+            </p>
+          </>
+        ),
+      });
+    }
+
     /* Racha */
     if (data.longestStreak) {
       const s = data.longestStreak;
@@ -257,6 +382,39 @@ export default function WrappedView({ game }: { game: GameId }) {
             <h2 className="font-display text-2xl font-bold">{s.player.name}</h2>
             <p className="text-sm opacity-75 max-w-xs">
               encadenó {s.length} victorias seguidas sin ceder el trono.
+            </p>
+          </>
+        ),
+      });
+    }
+
+    /* Duelo del año */
+    if (data.rivalry) {
+      const r = data.rivalry;
+      list.push({
+        key: "rivalry",
+        node: (
+          <>
+            <Kicker>El duelo del año</Kicker>
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col items-center gap-1.5 w-24">
+                <Avatar name={r.a.name} color={r.a.color} size={60} />
+                <span className="font-display font-bold text-sm truncate max-w-full">{r.a.name}</span>
+              </div>
+              <SwordsIcon className="w-8 h-8 text-wine" />
+              <div className="flex flex-col items-center gap-1.5 w-24">
+                <Avatar name={r.b.name} color={r.b.color} size={60} />
+                <span className="font-display font-bold text-sm truncate max-w-full">{r.b.name}</span>
+              </div>
+            </div>
+            <p className="font-display text-5xl font-black leading-none">
+              <span className={r.a_wins >= r.b_wins ? "text-gold" : "opacity-60"}>{r.a_wins}</span>
+              <span className="opacity-40 mx-2">–</span>
+              <span className={r.b_wins >= r.a_wins ? "text-gold" : "opacity-60"}>{r.b_wins}</span>
+            </p>
+            <p className="text-sm opacity-75 max-w-xs">
+              se vieron las caras en {r.duels} partidas.{" "}
+              {r.a_wins === r.b_wins ? "Empate técnico: la cuenta sigue abierta." : `${r.a_wins > r.b_wins ? r.a.name : r.b.name} manda en el marcador.`}
             </p>
           </>
         ),
@@ -294,8 +452,8 @@ export default function WrappedView({ game }: { game: GameId }) {
       });
     }
 
-    /* Mes más movido */
-    if (data.busiestMonth) {
+    /* Mes más movido (solo si no hubo gráfica) */
+    if (data.busiestMonth && !data.monthly.some((m) => m.games > 0)) {
       const m = data.busiestMonth;
       list.push({
         key: "month",
@@ -347,32 +505,19 @@ export default function WrappedView({ game }: { game: GameId }) {
       node: (
         <>
           <Kicker>Y hasta aquí {data.year}</Kicker>
-          <div className="flex items-end justify-center gap-6 mt-1">
-            {data.totalGames !== null && (
-              <div>
-                <p className="text-4xl font-display font-black text-gold">
-                  <CountUp value={data.totalGames} />
-                </p>
-                <p className="text-[11px] opacity-60">partidas</p>
-              </div>
-            )}
-            <div>
-              <p className="text-4xl font-display font-black">
-                <CountUp value={data.totalPlayers} />
-              </p>
-              <p className="text-[11px] opacity-60">
-                {data.totalPlayers === 1 ? "jugador" : "jugadores"}
-              </p>
-            </div>
-            {data.friendlyGames > 0 && (
-              <div>
-                <p className="text-4xl font-display font-black text-wine">
-                  <CountUp value={data.friendlyGames} />
-                </p>
-                <p className="text-[11px] opacity-60">amistosas</p>
-              </div>
-            )}
+          <TrophyIcon className="w-10 h-10 text-gold" />
+          <div className="grid grid-cols-2 gap-2 w-full max-w-xs mt-1">
+            {data.totalGames !== null && <Stat value={data.totalGames} label="partidas" className="text-gold" />}
+            <Stat value={data.totalPlayers} label={data.totalPlayers === 1 ? "jugador" : "jugadores"} />
+            {data.playDays > 0 && <Stat value={data.playDays} label="días de juego" />}
+            {data.longestStreak && <Stat value={data.longestStreak.length} label="mejor racha" className="text-wine" />}
+            {data.friendlyGames > 0 && <Stat value={data.friendlyGames} label="amistosas" className="text-wine" />}
           </div>
+          {data.champion && (
+            <p className="text-sm opacity-80 flex items-center gap-1.5">
+              <CrownIcon className="w-4 h-4 text-gold" /> {data.champion.player.name}, rey de {data.year}
+            </p>
+          )}
           {data.mode === "live" && data.firstGame && data.lastGame && (
             <p className="text-xs opacity-60 italic mt-1">
               De {formatDate(data.firstGame)} a {formatDate(data.lastGame)}.
@@ -486,10 +631,32 @@ export default function WrappedView({ game }: { game: GameId }) {
         {yearPills}
       </div>
 
+      {total > 1 && (
+        <div className="flex gap-1">
+          {cards.map((c, i) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-label={`Ir a la tarjeta ${i + 1}`}
+              onClick={() => {
+                setDir(i >= index ? 1 : -1);
+                setIndex(i);
+              }}
+              className="flex-1 py-1.5"
+            >
+              <span className="block h-1 rounded-full bg-border overflow-hidden">
+                <span className={`block h-full bg-gold transition-all duration-300 ${i <= index ? "w-full" : "w-0"}`} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="relative">
         <AnimatePresence mode="wait" custom={dir}>
           <motion.div
             key={`${data.year}-${current.key}`}
+            ref={cardRef}
             custom={dir}
             variants={variants}
             initial="enter"
@@ -502,6 +669,13 @@ export default function WrappedView({ game }: { game: GameId }) {
             onDragEnd={(_, info) => {
               if (info.offset.x < -60 && index < total - 1) paginate(1);
               else if (info.offset.x > 60 && index > 0) paginate(-1);
+            }}
+            onTap={(e, info) => {
+              // como en las stories: tocar el tercio izquierdo vuelve, el resto avanza
+              if ((e.target as HTMLElement).closest("a,button")) return;
+              const box = cardRef.current?.getBoundingClientRect();
+              if (!box) return;
+              paginate(info.point.x - window.scrollX < box.left + box.width / 3 ? -1 : 1);
             }}
             className="ornate rounded-sm bg-card px-5 py-8 min-h-[380px] flex flex-col items-center justify-center text-center gap-3 select-none cursor-grab active:cursor-grabbing"
           >
@@ -522,22 +696,9 @@ export default function WrappedView({ game }: { game: GameId }) {
             Antes
           </button>
 
-          <div className="flex items-center gap-1.5">
-            {cards.map((c, i) => (
-              <button
-                key={c.key}
-                type="button"
-                aria-label={`Ir a la tarjeta ${i + 1}`}
-                onClick={() => {
-                  setDir(i >= index ? 1 : -1);
-                  setIndex(i);
-                }}
-                className={`h-2 rounded-full transition-all ${
-                  i === index ? "w-5 bg-gold" : "w-2 bg-border opacity-60 hover:opacity-100"
-                }`}
-              />
-            ))}
-          </div>
+          <span className="text-xs font-display font-semibold opacity-60 tabular-nums">
+            {index + 1} / {total}
+          </span>
 
           <button
             type="button"
