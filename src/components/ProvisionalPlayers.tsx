@@ -5,10 +5,12 @@ import type { LeaderboardEntry } from "@/lib/types";
 import type { GameId } from "@/lib/games";
 import { gameBasePath } from "@/lib/games";
 import PlayerAvatar from "@/components/PlayerAvatar";
+import styles from "./HallOfFame.module.css";
 
 /**
- * Jugadores con muy pocas partidas. Van aparte del ranking porque un
- * 100% con una sola victoria no es comparable con el de un veterano.
+ * Segunda sala para quien aún no llega al mínimo de partidas. Va aparte
+ * del ranking porque un 100% con una sola victoria no es comparable con
+ * el de un veterano.
  */
 export default function ProvisionalPlayers({
   players,
@@ -23,31 +25,38 @@ export default function ProvisionalPlayers({
   const base = gameBasePath(game);
 
   return (
-    <div className="space-y-2">
-      <h3 className="divider-flourish text-xs font-display font-semibold uppercase tracking-[0.2em]">
-        Aún en pruebas
-      </h3>
-      <p className="text-center text-[11px] opacity-50 italic -mt-1 mb-2">
-        Con menos de {minGames} partidas no entran al ranking todavía.
-      </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {players.map((p) => (
-          <Link
-            key={p.id}
-            href={`${base}/jugadores/${p.id}`}
-            className="bg-card border-2 border-border rounded-sm px-3 py-2 flex items-center gap-2 hover:border-gold transition-colors"
-          >
-            <PlayerAvatar name={p.name} color={p.color} photo={p.photo} size={28} />
-            <span className="min-w-0">
-              <span className="font-display font-semibold text-sm block truncate">{p.name}</span>
-              <span className="text-[11px] opacity-60">
-                {p.games_played} {p.games_played === 1 ? "partida" : "partidas"} · {p.wins}{" "}
-                {p.wins === 1 ? "victoria" : "victorias"}
-              </span>
-            </span>
-          </Link>
-        ))}
+    <section className={`${styles.ranking} ${game === "mus" ? styles.rankingMus : ""}`} aria-labelledby="aspirantes-title">
+      <div className={styles.rankingHeader}>
+        <div>
+          <h3 id="aspirantes-title" className="font-display">Sala de los Aspirantes</h3>
+          <p className="text-[11px] opacity-70 italic">Con menos de {minGames} partidas: aquí se entrena para la Sala de la Fama.</p>
+        </div>
+        <span>{players.length} {players.length === 1 ? "aspirante" : "aspirantes"}</span>
       </div>
-    </div>
+      <ol className={styles.rankingList}>
+        {players.map((p, index) => {
+          const rate = Math.round(p.win_rate * 100);
+          return (
+            <li key={p.id}>
+              <Link href={`${base}/jugadores/${p.id}`} className={styles.rankingRow}>
+                <span className={styles.rank}>{String(index + 1).padStart(2, "0")}</span>
+                <PlayerAvatar name={p.name} color={p.color} photo={p.photo} size={36} />
+                <div className={styles.rankingPlayer}>
+                  <p className="font-display font-semibold truncate">{p.name}</p>
+                  <p className={styles.record}>
+                    {p.wins} {p.wins === 1 ? "victoria" : "victorias"} · {p.games_played}{" "}
+                    {p.games_played === 1 ? "partida" : "partidas"} · le faltan {minGames - p.games_played}
+                  </p>
+                </div>
+                <div className={styles.rankingRate}>
+                  <strong className="font-display">{rate}%</strong>
+                  <div className={styles.bar} aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, rate))}%`, backgroundColor: p.color }} /></div>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

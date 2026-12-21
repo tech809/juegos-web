@@ -115,6 +115,12 @@ export default function EstadisticasPage() {
     <div className="space-y-6 sm:space-y-8">
       <HallOfFame game="catan" players={stats.leaderboard} subtitle={subtitle} filters={yearPills} />
 
+      <ProvisionalPlayers
+        players={stats.provisional ?? []}
+        minGames={stats.minRankedGames ?? 3}
+        game="catan"
+      />
+
       {stats.mode === "live" && stats.totalGames !== null && stats.gamesThisYear !== null && (
         <ActivityStats totalGames={stats.totalGames} gamesThisYear={stats.gamesThisYear} monthly={stats.monthly} />
       )}
@@ -122,11 +128,6 @@ export default function EstadisticasPage() {
       {/* Las estadísticas avanzadas necesitan el detalle de cada partida, que
           solo existe para las registradas en la app: no aplican a las
           temporadas importadas (mode "legacy"). */}
-      <ProvisionalPlayers
-        players={stats.provisional ?? []}
-        minGames={stats.minRankedGames ?? 3}
-        game="catan"
-      />
 
       {stats.mode !== "legacy" && <AdvancedStats game="catan" />}
 

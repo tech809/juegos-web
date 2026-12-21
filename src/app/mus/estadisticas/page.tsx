@@ -56,13 +56,14 @@ export default function MusEstadisticasPage() {
         subtitle={<><CountUp value={stats.totalGames} /> partidas selladas en la crónica.</>}
       />
 
-      <ActivityStats totalGames={stats.totalGames} gamesThisYear={stats.gamesThisYear} monthly={stats.monthly} />
-
       <ProvisionalPlayers
         players={stats.provisional ?? []}
         minGames={stats.minRankedGames ?? 3}
         game="mus"
       />
+
+      <ActivityStats totalGames={stats.totalGames} gamesThisYear={stats.gamesThisYear} monthly={stats.monthly} />
+
 
       <AdvancedStats game="mus" />
 
